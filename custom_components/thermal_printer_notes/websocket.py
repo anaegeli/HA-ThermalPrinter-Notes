@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -130,7 +131,10 @@ def _resolved_print_action(hass: HomeAssistant, entry: ConfigEntry) -> str:
 
 def _public_print_error(err: Exception) -> str:
     """Return a useful bounded error for the authenticated card user."""
-    detail = " ".join(str(err).split())[:400]
+    message = None
+    if isinstance(err, HomeAssistantError) and err.translation_domain == "esphome":
+        message = (err.translation_placeholders or {}).get("error")
+    detail = " ".join((message or str(err)).split())[:400]
     return detail or "print_failed"
 
 
@@ -214,7 +218,7 @@ async def _submit_print(
         )
     except Exception as err:
         await store.async_update_history_status(
-            user_id, history["id"], "failed", str(err)
+            user_id, history["id"], "failed", _public_print_error(err)
         )
         raise
     await store.async_update_history_status(user_id, history["id"], "submitted")

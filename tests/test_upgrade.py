@@ -41,9 +41,17 @@ class Store:
         self.records[self.key] = deepcopy(data)
 
 
+class HomeAssistantError(Exception):
+    def __init__(self, message, *, translation_domain=None, translation_placeholders=None):
+        super().__init__(message)
+        self.translation_domain = translation_domain
+        self.translation_placeholders = translation_placeholders
+
+
 module("homeassistant")
 module("homeassistant.config_entries", ConfigEntry=object)
 module("homeassistant.core", HomeAssistant=object, Context=SimpleNamespace)
+module("homeassistant.exceptions", HomeAssistantError=HomeAssistantError)
 websocket_api = module(
     "homeassistant.components.websocket_api",
     websocket_command=lambda schema: lambda command: command,
@@ -209,7 +217,11 @@ async def run():
     assert unavailable_item["status"] == "failed"
     assert unavailable_item["error"] == "print_action_unavailable"
 
-    rejected = AsyncMock(side_effect=RuntimeError("Druckwarteschlange voll"))
+    rejected = AsyncMock(side_effect=HomeAssistantError(
+        "action_call_failed",
+        translation_domain="esphome",
+        translation_placeholders={"error": "Druckwarteschlange voll"},
+    ))
     with patch.object(hass.services, "async_call", rejected), patch.object(api._LOGGER, "exception"):
         rejected_print = await request(api.websocket_history_print, "alice", modern, history_id=saved_id)
     assert rejected_print == {"error": "print_failed"}
