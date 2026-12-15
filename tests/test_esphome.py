@@ -1,6 +1,7 @@
 """Exercise the shared template with real ESPHome and dummy secrets only."""
 from pathlib import Path
 import argparse
+from base64 import b64encode
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,8 @@ def validate(network="ethernet", model="EP-261C", static=False, build=False,
         component = (ROOT / "esphome/components").as_posix()
         source = source[:start] + f"external_components:\n  - source:\n      type: local\n      path: {component}\n    components: [thermal_printer]\n\n" + source[end:]
         printer.write_text(source, encoding="utf-8")
-        secrets = 'esphome_api_encryption_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="\nesphome_ota: "test-password"\n'
+        test_key = b64encode(bytes(range(1, 33))).decode("ascii")
+        secrets = f'esphome_api_encryption_key: "{test_key}"\nesphome_ota: "test-password"\n'
         if network == "wifi":
             if custom_wifi:
                 secrets += 'my_network_name: "Custom-WLAN"\nmy_network_key: "custom-wifi-password"\n'
@@ -99,6 +101,12 @@ def validate(network="ethernet", model="EP-261C", static=False, build=False,
         assert config["thermal_printer"]["baud_rate"] == baud
         assert config["thermal_printer"]["dtr_enabled"] is dtr
         assert config["thermal_printer"]["dtr_pin"]["number"] == 36
+        actions = {action["action"]: action for action in config["api"]["actions"]}
+        for action in (actions["print_markdown"], actions["print_markdown_mode"]):
+            assert action["supports_response"] == "status"
+            branches = action["then"][0]["if"]
+            assert branches["then"][0]["api.respond"]["success"] is True
+            assert branches["else"][0]["api.respond"]["success"] is False
         assert not config["esphome"].get("includes"), "local header must not be required"
         if static:
             assert str(config[network]["manual_ip"]["static_ip"]) == "192.0.2.10"
@@ -124,6 +132,7 @@ def validate(network="ethernet", model="EP-261C", static=False, build=False,
         assert f"set_ep_382c({'true' if model == 'EP-382C' else 'false'})" in generated
         assert f"set_tx_baud_rate({baud})" in generated
         assert f"set_dtr_enabled({'true' if dtr else 'false'})" in generated
+        assert generated.count("printer_driver->rejection_reason()") == 2
         if build:
             subprocess.run([sys.executable, "-m", "esphome", "compile", str(config_file)], check=True)
         print(f"Validated {model}/{network}/{'static' if static else 'dhcp'}; legacy={legacy}; features={features}")

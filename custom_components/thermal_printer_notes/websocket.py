@@ -188,7 +188,6 @@ async def _submit_print(
     """Save history first, then submit one print to the configured action."""
     settings = entry_settings(entry)
     history = await store.async_add_history(user_id, document)
-    domain, service = _action_parts(_resolved_print_action(hass, entry))
     service_data = {
         "markdown_content": _print_markdown(document),
         "print_user": user_name,
@@ -202,6 +201,7 @@ async def _submit_print(
         "cut_mode": settings["cut_mode"],
     }
     try:
+        domain, service = _action_parts(_resolved_print_action(hass, entry))
         compatible_service_data = _adapt_service_data(
             hass, domain, service, service_data
         )

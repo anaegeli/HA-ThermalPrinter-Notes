@@ -73,7 +73,10 @@ int main() {
     status(sensor, 0x12, 0x32, 0x12, 0x12);
     assert(sensor.ready() == !wide);
     assert(sensor.status_text() == (wide ? "Fehler: Papier leer" : "Warnung: Papier fast leer"));
-    if (wide) assert(!sensor.enqueue_markdown("Blocked", {}));
+    if (wide) {
+      assert(!sensor.enqueue_markdown("Blocked", {}));
+      assert(sensor.rejection_reason() == "Fehler: Papier leer");
+    }
     status(sensor, 0x12, 0x12, 0x12, 0x72);
     assert(!sensor.ready());
     status(sensor, 0x12, 0x12, 0x12, 0x1e);

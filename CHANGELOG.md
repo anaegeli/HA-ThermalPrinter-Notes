@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.01
+
+- Mark history entries as failed when the configured print action is unavailable. Keep the printer's error message when an action rejects a print job.
+- Report whether the ESP32 queued or rejected a print job through both ESPHome print actions.
+- Validate with ESPHome 2026.11.3 and use a valid synthetic API key in tests. Document installation through the Home Assistant Marketplace.
+- Adopt calendar releases in `YYYY.MM.xx` format, starting at `01` each month.
+
+Update the integration through the Marketplace or HACS and restart Home Assistant. To receive queue confirmations, compile and upload the ESPHome firmware from `v2026.12.01`.
+
 ## 0.11.0
 
 - Share one private history across all printers for each authenticated Home Assistant user.

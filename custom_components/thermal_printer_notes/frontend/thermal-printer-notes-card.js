@@ -564,7 +564,8 @@ class ThermalPrinterNotesCard extends LitElement {
     const fallback = this._t(fallbackKey);
     const localizedCode = err?.code ? this._t(`error.${err.code}`) : "";
     const hasLocalizedCode = localizedCode && localizedCode !== `error.${err?.code}`;
-    const detail = hasLocalizedCode ? localizedCode : err?.message;
+    const hasPrintDetail = err?.code === "print_failed" && err.message && err.message !== err.code;
+    const detail = hasLocalizedCode && !hasPrintDetail ? localizedCode : err?.message;
     this._message = detail && detail !== fallback ? `${fallback}: ${detail}` : fallback;
     this._messageType = "error";
     this.requestUpdate();

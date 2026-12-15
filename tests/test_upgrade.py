@@ -10,6 +10,7 @@ import importlib
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -200,6 +201,22 @@ async def run():
     assert submitted["history"]["status"] == "submitted"
     assert printed.pop()[1] == "office_print_markdown"
     assert (await request(api.websocket_get_state, "alice", modern))["history"][0]["id"] == submitted["history"]["id"]
+
+    with patch.object(hass.services, "has_service", return_value=False):
+        unavailable = await request(api.websocket_print, "alice", entry, markdown="Unavailable")
+    assert unavailable == {"error": "print_action_unavailable"}
+    unavailable_item = (await history.async_list_history("alice"))[0]
+    assert unavailable_item["status"] == "failed"
+    assert unavailable_item["error"] == "print_action_unavailable"
+
+    rejected = AsyncMock(side_effect=RuntimeError("Druckwarteschlange voll"))
+    with patch.object(hass.services, "async_call", rejected), patch.object(api._LOGGER, "exception"):
+        rejected_print = await request(api.websocket_history_print, "alice", modern, history_id=saved_id)
+    assert rejected_print == {"error": "print_failed"}
+    rejected_item = (await history.async_list_history("alice"))[0]
+    assert rejected_item["status"] == "failed"
+    assert rejected_item["error"] == "Druckwarteschlange voll"
+
     assert await request(api.websocket_history_delete, "alice", modern, history_id=saved_id) == {"deleted": True}
     assert await request(api.websocket_history_clear, "alice", entry) == {"cleared": True}
     assert await integration.async_setup(hass, {})

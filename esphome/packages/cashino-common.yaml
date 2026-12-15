@@ -36,6 +36,7 @@ api:
   #   esphome.<device_name>_print_markdown
   actions:
     - action: print_markdown
+      supports_response: status
       variables:
         markdown_content: string
         print_user: string
@@ -47,29 +48,39 @@ api:
         reverse_print: bool
         cut: bool
       then:
-        - lambda: |-
-            PrintOptions options;
-            options.header_left = print_user.str();
-            options.header_right = print_timestamp.str();
-            options.alignment = alignment == "center" ? 1 :
-                                (alignment == "right" ? 2 : 0);
-            options.size = size == "double_width" ? 1 :
-                           (size == "double_size" ? 2 :
-                           (size == "small" ? 3 : 0));
-            const int32_t limited_feed = feed_lines < 0 ? 0 :
-                                         (feed_lines > 20 ? 20 : feed_lines);
-            options.feed_lines = static_cast<uint8_t>(limited_feed);
-            options.reverse_print = reverse_print;
-            options.cut_mode = cut ? CutMode::FULL : CutMode::OFF;
-            const int32_t limited_copies = copies < 1 ? 1 :
-                                           (copies > 5 ? 5 : copies);
-            const uint8_t safe_copies = static_cast<uint8_t>(limited_copies);
-            id(printer_driver)->enqueue_markdown(
-                markdown_content, options, safe_copies);
+        - if:
+            condition:
+              lambda: |-
+                PrintOptions options;
+                options.header_left = print_user.str();
+                options.header_right = print_timestamp.str();
+                options.alignment = alignment == "center" ? 1 :
+                                    (alignment == "right" ? 2 : 0);
+                options.size = size == "double_width" ? 1 :
+                               (size == "double_size" ? 2 :
+                               (size == "small" ? 3 : 0));
+                const int32_t limited_feed = feed_lines < 0 ? 0 :
+                                             (feed_lines > 20 ? 20 : feed_lines);
+                options.feed_lines = static_cast<uint8_t>(limited_feed);
+                options.reverse_print = reverse_print;
+                options.cut_mode = cut ? CutMode::FULL : CutMode::OFF;
+                const int32_t limited_copies = copies < 1 ? 1 :
+                                               (copies > 5 ? 5 : copies);
+                const uint8_t safe_copies = static_cast<uint8_t>(limited_copies);
+                return id(printer_driver)->enqueue_markdown(
+                    markdown_content, options, safe_copies);
+            then:
+              - api.respond:
+                  success: true
+            else:
+              - api.respond:
+                  success: false
+                  error_message: !lambda return id(printer_driver)->rejection_reason();
 
     # Preferred action for v0.10.0 and newer. The legacy action above remains
     # available for existing Home Assistant automations and older integrations.
     - action: print_markdown_mode
+      supports_response: status
       variables:
         markdown_content: string
         print_user: string
@@ -81,25 +92,34 @@ api:
         reverse_print: bool
         cut_mode: string
       then:
-        - lambda: |-
-            PrintOptions options;
-            options.header_left = print_user.str();
-            options.header_right = print_timestamp.str();
-            options.alignment = alignment == "center" ? 1 :
-                                (alignment == "right" ? 2 : 0);
-            options.size = size == "double_width" ? 1 :
-                           (size == "double_size" ? 2 :
-                           (size == "small" ? 3 : 0));
-            const int32_t limited_feed = feed_lines < 0 ? 0 :
-                                         (feed_lines > 20 ? 20 : feed_lines);
-            options.feed_lines = static_cast<uint8_t>(limited_feed);
-            options.reverse_print = reverse_print;
-            options.cut_mode = cut_mode == "partial" ? CutMode::PARTIAL :
-                               (cut_mode == "off" ? CutMode::OFF : CutMode::FULL);
-            const int32_t limited_copies = copies < 1 ? 1 :
-                                           (copies > 5 ? 5 : copies);
-            id(printer_driver)->enqueue_markdown(
-                markdown_content, options, static_cast<uint8_t>(limited_copies));
+        - if:
+            condition:
+              lambda: |-
+                PrintOptions options;
+                options.header_left = print_user.str();
+                options.header_right = print_timestamp.str();
+                options.alignment = alignment == "center" ? 1 :
+                                    (alignment == "right" ? 2 : 0);
+                options.size = size == "double_width" ? 1 :
+                               (size == "double_size" ? 2 :
+                               (size == "small" ? 3 : 0));
+                const int32_t limited_feed = feed_lines < 0 ? 0 :
+                                             (feed_lines > 20 ? 20 : feed_lines);
+                options.feed_lines = static_cast<uint8_t>(limited_feed);
+                options.reverse_print = reverse_print;
+                options.cut_mode = cut_mode == "partial" ? CutMode::PARTIAL :
+                                   (cut_mode == "off" ? CutMode::OFF : CutMode::FULL);
+                const int32_t limited_copies = copies < 1 ? 1 :
+                                               (copies > 5 ? 5 : copies);
+                return id(printer_driver)->enqueue_markdown(
+                    markdown_content, options, static_cast<uint8_t>(limited_copies));
+            then:
+              - api.respond:
+                  success: true
+            else:
+              - api.respond:
+                  success: false
+                  error_message: !lambda return id(printer_driver)->rejection_reason();
 
 button:
   - platform: template

@@ -46,6 +46,18 @@ async function run() {
   await card._print();
   assert.ok(calls.some((msg) => msg.type === "thermal_printer_notes/print" && msg.device_id === "B"));
 
+  const rejected = cardWith(async (msg) => {
+    if (msg.type.endsWith("list_printers")) return { printers };
+    if (msg.type === "thermal_printer_notes/print") {
+      throw { code: "print_failed", message: "Druckwarteschlange voll" };
+    }
+    return state(msg.device_id);
+  });
+  await rejected._loadState();
+  await rejected._print();
+  assert.equal(rejected._messageType, "error");
+  assert.match(rejected._message, /Druckwarteschlange voll/);
+
   failSave = true;
   card._draft.markdown = "keep this";
   await card._selectPrinter({ target: { value: "A" } });

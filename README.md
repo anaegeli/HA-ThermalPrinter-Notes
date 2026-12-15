@@ -1,6 +1,6 @@
 # Thermal Printer Notes for Home Assistant
 
-Eine HACS-Custom-Integration mit einer eigenen Lovelace-Karte für private Markdown-Notizen auf einem ESPHome-/Cashino-Thermodrucker (EP-261C oder EP-382C). Jeder angemeldete Home-Assistant-Benutzer sieht ausschliesslich den eigenen Entwurf, die eigene Vorschau und den eigenen Verlauf. Mehrere Drucker werden als getrennte Integrationseinträge verwaltet.
+Eine Custom-Integration für Home Assistant mit einer eigenen Dashboard-Karte für private Markdown-Notizen auf einem ESPHome-/Cashino-Thermodrucker (EP-261C oder EP-382C). Jeder angemeldete Home-Assistant-Benutzer sieht ausschliesslich den eigenen Entwurf, die eigene Vorschau und den eigenen Verlauf. Mehrere Drucker werden als getrennte Integrationseinträge verwaltet.
 
 ## Funktionen
 
@@ -27,19 +27,18 @@ Eine HACS-Custom-Integration mit einer eigenen Lovelace-Karte für private Markd
 
 - Home Assistant 2026.7 oder neuer
 - ESPHome 2026.7 oder neuer für neue Firmware-Builds
-- HACS
 - Ein ESPHome-Gerät mit der Remote-Konfiguration aus `esphome/thermal-printer.yaml`
 - Internetzugriff des ESPHome Device Builders beim Einlesen und Kompilieren, damit Packages und C++-Komponente aus GitHub geladen werden können
 
-## Installation über HACS
+## Installation und Einrichtung
 
-1. HACS öffnen.
-2. Unter **Integrationen** das Drei-Punkte-Menü öffnen und **Benutzerdefinierte Repositories** wählen.
-3. `https://github.com/anaegeli/HA-ThermalPrinter-Notes` als Typ **Integration** hinzufügen.
-4. **Thermal Printer Notes** installieren beziehungsweise aktualisieren.
-5. Home Assistant neu starten.
-6. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **Thermal Printer Notes** suchen.
-7. Das ESPHome-Druckergerät und das passende Druckermodell auswählen, dann die zentralen Vorgaben bestätigen.
+Ab Home Assistant 2026.11 erfolgt die Installation über **Einstellungen → Marketplace**. Der Marketplace übernimmt vorhandene HACS-Installationen samt benutzerdefinierten Repositorys. Bei einer neuen Installation das [Repository](https://github.com/anaegeli/HA-ThermalPrinter-Notes) über den Link als Integration hinzufügen und **Thermal Printer Notes** installieren. Die Marketplace-Anmeldung bei GitHub ist für neue benutzerdefinierte Repositorys erforderlich. [Marketplace-Dokumentation](https://www.home-assistant.io/integrations/marketplace/)
+
+Bis Home Assistant 2026.10 lässt sich das Repository in HACS unter **Benutzerdefinierte Repositorys** als Typ **Integration** hinzufügen.
+
+1. Home Assistant neu starten.
+2. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **Thermal Printer Notes** suchen.
+3. Das ESPHome-Druckergerät und das passende Druckermodell auswählen, dann die zentralen Vorgaben bestätigen.
 
 Für jeden weiteren physischen Drucker wird Thermal Printer Notes ein weiteres Mal hinzugefügt. Die Integration erzeugt je Eintrag ein eigenes auswählbares Druckergerät für den Dashboard-Editor. Die ESPHome-Druckaktion wird anhand des ausgewählten Geräts vorgeschlagen; bei abweichender Benennung kann sie manuell angepasst werden.
 
@@ -144,15 +143,17 @@ Es gibt nur eine Gerätevorlage: `thermal-printer.yaml`. Für den EP-382C darin 
 
 ### Update und Prüfung
 
-Beim ersten Start ab Version 0.11.0 führt Home Assistant die bisherigen Verläufe der eingerichteten Drucker pro Benutzer zusammen und übernimmt die 200 neuesten Einträge. Für diese Änderung genügt das HACS-Update mit anschliessendem Neustart von Home Assistant.
+Releases verwenden seit Dezember 2026 das Format `YYYY.MM.xx`. Die zweistellige Nummer `xx` beginnt jeden Monat bei `01`. Für einen festen Firmware-Stand entspricht der Git-Tag der Versionsnummer mit vorangestelltem `v`, beispielsweise `v2026.12.01`.
 
-`node tests/test_printers.js`, `node tests/test_models.js` und `python tests/test_upgrade.py` prüfen Vorschau, Druckerauswahl und Datenkompatibilität. `python tests/test_driver.py` testet den echten Treiber mit einer simulierten UART-Schnittstelle (g++ erforderlich). `python tests/test_esphome.py` validiert alle acht Modell-/Netzwerk-/Adresskombinationen, Hotspot/Webserver, ältere Konfigurationen und ungültige Einstellungen. Die CI prüft ESPHome 2026.7.3 und 2026.8.2 und kompiliert alle acht Varianten mit 2026.8.2. Dies ersetzt keinen Test an realer Hardware.
+Beim ersten Start ab Version 0.11.0 führt Home Assistant die bisherigen Verläufe der eingerichteten Drucker pro Benutzer zusammen und übernimmt die 200 neuesten Einträge.
+
+`node tests/test_printers.js`, `node tests/test_models.js` und `python tests/test_upgrade.py` prüfen Vorschau, Druckerauswahl und Datenkompatibilität. `python tests/test_driver.py` testet den echten Treiber mit einer simulierten UART-Schnittstelle (g++ erforderlich). `python tests/test_esphome.py` validiert alle acht Modell-/Netzwerk-/Adresskombinationen, Hotspot/Webserver, ältere Konfigurationen und ungültige Einstellungen. Die CI prüft ESPHome 2026.7.3 und 2026.11.3 und kompiliert alle acht Varianten mit 2026.11.3. Für einen physischen Drucktest wird ein angeschlossener Drucker benötigt.
 
 ## Textgrenze
 
 Seit Version 0.2.0 beträgt die zulässige Quelle **16.384 UTF-8-Bytes** statt 4.096. Das ist eine bewusst konservative Obergrenze für den ESP32-POE-ISO ohne PSRAM. Der Treiber rendert einen Auftrag nur einmal; mehrere Exemplare teilen denselben Druckpuffer. Zusätzlich begrenzen ein 96-KiB-Limit für den gerenderten Auftrag und ein 128-KiB-Limit für die Warteschlange den Heap-Verbrauch.
 
-Die HACS-Installation und das ESPHome-Package sind getrennte Aktualisierungswege. Nach einer C++-Änderung muss die ESP32-Firmware weiterhin neu kompiliert und übertragen werden; der passende Quellcode wird dabei jedoch automatisch aus GitHub geladen.
+Die Integration wird in Home Assistant aktualisiert. Für die Druckrückmeldung ab `2026.12.01` muss die ESPHome-Firmware mit dem passenden Package kompiliert und auf den ESP32 übertragen werden. Der ESP32 meldet damit, ob er den Auftrag in die Warteschlange aufgenommen oder abgewiesen hat.
 
 ## Datenschutzmodell
 
