@@ -4,11 +4,10 @@
     "step": {
       "user": {
         "title": "Set up a thermal printer",
-        "description": "Select the ESPHome printer and set its central print and history defaults. Add another entry for every additional printer.",
+        "description": "Select the ESPHome printer and set its central print defaults. Add another entry for every additional printer.",
         "data": {
           "source_device_id": "ESPHome printer",
           "print_action": "ESPHome print action",
-          "history_limit": "Maximum history entries per user",
           "copies": "Number of copies",
           "feed_lines": "Feed lines",
           "reverse_print": "Print in reverse",
@@ -18,7 +17,6 @@
         "data_description": {
           "source_device_id": "The ESPHome device that owns the status, ready, queue, and print action.",
           "print_action": "Service in domain.service format, normally esphome.thermal_printer_print_markdown.",
-          "history_limit": "Applies separately to this printer and every user; defaults to 20.",
           "copies": "Used for every job on this printer.",
           "feed_lines": "Paper feed lines before cutting.",
           "reverse_print": "Uses the ESPHome driver's reverse print direction.",
@@ -38,11 +36,10 @@
     "step": {
       "init": {
         "title": "Central print settings",
-        "description": "These settings apply to the selected printer. Drafts and history stay separate for each printer and user.",
+        "description": "These print settings apply to the selected printer.",
         "data": {
           "source_device_id": "ESPHome printer",
           "print_action": "ESPHome print action",
-          "history_limit": "Maximum history entries per user",
           "copies": "Number of copies",
           "feed_lines": "Feed lines",
           "reverse_print": "Print in reverse",

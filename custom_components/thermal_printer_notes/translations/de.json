@@ -4,11 +4,10 @@
     "step": {
       "user": {
         "title": "Thermodrucker einrichten",
-        "description": "Wähle den ESPHome-Drucker und lege seine zentralen Druck- und Verlaufsvorgaben fest. Weitere Drucker können als zusätzliche Einträge eingerichtet werden.",
+        "description": "Wähle den ESPHome-Drucker und lege seine zentralen Druckvorgaben fest. Weitere Drucker können als zusätzliche Einträge eingerichtet werden.",
         "data": {
           "source_device_id": "ESPHome-Drucker",
           "print_action": "ESPHome-Druckaktion",
-          "history_limit": "Maximale Verlaufseinträge pro Benutzer",
           "copies": "Anzahl Exemplare",
           "feed_lines": "Vorschubzeilen",
           "reverse_print": "Rückwärts drucken",
@@ -18,7 +17,6 @@
         "data_description": {
           "source_device_id": "Das ESPHome-Gerät, zu dem Status, Bereit, Warteschlange und Druckaktion gehören.",
           "print_action": "Dienst im Format domain.dienst, normalerweise esphome.thermal_printer_print_markdown.",
-          "history_limit": "Gilt für diesen Drucker und jeden Benutzer getrennt; Standardwert 20.",
           "copies": "Wird für alle Aufträge dieses Druckers verwendet.",
           "feed_lines": "Papierzeilen vor dem Schneiden.",
           "reverse_print": "Druckt in der vom ESPHome-Treiber unterstützten Rückwärtsrichtung.",
@@ -38,11 +36,10 @@
     "step": {
       "init": {
         "title": "Zentrale Druckvorgaben",
-        "description": "Diese Werte gelten für den gewählten Drucker. Entwürfe und Verläufe bleiben pro Drucker und Benutzer getrennt.",
+        "description": "Diese Druckvorgaben gelten für den gewählten Drucker.",
         "data": {
           "source_device_id": "ESPHome-Drucker",
           "print_action": "ESPHome-Druckaktion",
-          "history_limit": "Maximale Verlaufseinträge pro Benutzer",
           "copies": "Anzahl Exemplare",
           "feed_lines": "Vorschubzeilen",
           "reverse_print": "Rückwärts drucken",

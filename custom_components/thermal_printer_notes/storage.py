@@ -13,7 +13,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ALIGNMENTS,
-    DEFAULT_HISTORY_LIMIT,
+    HISTORY_STORAGE_KEY,
+    MAX_HISTORY_LIMIT,
     MAX_MARKDOWN_LENGTH,
     MAX_TITLE_LENGTH,
     PREFERENCES_STORAGE_KEY,
@@ -104,13 +105,15 @@ def validate_document(document: dict[str, Any]) -> dict[str, str]:
     }
 
 
-class UserDataStore:
-    """Store drafts and history without exposing them as HA entities."""
+class _UserStore:
+    """Load private storage once and serialize access to it."""
 
-    def __init__(self, hass: HomeAssistant, storage_key: str = STORAGE_KEY) -> None:
-        """Initialize the store wrapper."""
+    def __init__(
+        self, hass: HomeAssistant, storage_key: str, *, serialize_in_event_loop: bool = True
+    ) -> None:
         self._store = storage.Store[dict[str, Any]](
-            hass, STORAGE_VERSION, storage_key, private=True
+            hass, STORAGE_VERSION, storage_key, private=True, atomic_writes=True,
+            serialize_in_event_loop=serialize_in_event_loop,
         )
         self._data: dict[str, Any] = {"users": {}}
         self._lock = asyncio.Lock()
@@ -126,19 +129,15 @@ class UserDataStore:
                 self._data = loaded
             self._loaded = True
 
-    def _user(self, user_id: str) -> dict[str, Any]:
-        """Return one private user bucket, creating it when necessary."""
-        users = self._data.setdefault("users", {})
-        return users.setdefault(
-            user_id,
-            {"draft": deepcopy(EMPTY_DRAFT), "history": []},
-        )
+
+class UserDraftStore(_UserStore):
+    """Store private drafts in the selected printer's storage."""
 
     async def async_get_draft(self, user_id: str) -> dict[str, str]:
         """Return a copy of the authenticated user's draft."""
         await self.async_load()
         async with self._lock:
-            draft = self._user(user_id).get("draft", EMPTY_DRAFT)
+            draft = self._data["users"].get(user_id, {}).get("draft", {})
             return deepcopy({**EMPTY_DRAFT, **draft})
 
     async def async_save_draft(
@@ -149,15 +148,65 @@ class UserDataStore:
         normalized["updated_at"] = dt_util.utcnow().isoformat()
         await self.async_load()
         async with self._lock:
-            self._user(user_id)["draft"] = normalized
+            self._data["users"].setdefault(user_id, {})["draft"] = normalized
             await self._store.async_save(self._data)
             return deepcopy(normalized)
+
+
+class UserHistoryStore(_UserStore):
+    """Store one private history per authenticated user across all printers."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(hass, HISTORY_STORAGE_KEY, serialize_in_event_loop=False)
+
+    async def async_import_legacy(
+        self, hass: HomeAssistant, entry_ids: list[str]
+    ) -> None:
+        """Merge the old histories once, leaving the printer stores intact."""
+        await self.async_load()
+        async with self._lock:
+            if self._data.get("legacy_imported"):
+                return
+
+            histories: dict[str, dict[str, dict[str, Any]]] = {}
+            legacy_keys = [STORAGE_KEY, *(f"{STORAGE_KEY}.{entry_id}" for entry_id in entry_ids)]
+            for key in legacy_keys:
+                source = storage.Store[dict[str, Any]](
+                    hass, STORAGE_VERSION, key, private=True
+                )
+                data = await source.async_load()
+                if not isinstance(data, dict):
+                    continue
+                for user_id, user in data.get("users", {}).items():
+                    for item in user.get("history", []):
+                        histories.setdefault(user_id, {}).setdefault(item["id"], item)
+
+            migrated = {
+                "legacy_imported": True,
+                "users": {
+                    user_id: sorted(
+                        items.values(),
+                        key=lambda item: item.get("created_at", ""),
+                        reverse=True,
+                    )[:MAX_HISTORY_LIMIT]
+                    for user_id, items in histories.items()
+                },
+            }
+            await self._store.async_save(migrated)
+            self._data = migrated
+
+    async def _async_save_history(
+        self, user_id: str, history: list[dict[str, Any]]
+    ) -> None:
+        """Commit a replacement list while holding the storage lock."""
+        data = {**self._data, "users": {**self._data["users"], user_id: history}}
+        await self._store.async_save(data)
+        self._data = data
 
     async def async_add_history(
         self,
         user_id: str,
         document: dict[str, Any],
-        history_limit: int = DEFAULT_HISTORY_LIMIT,
         status: str = "pending",
     ) -> dict[str, Any]:
         """Add a private history snapshot for a save or print operation."""
@@ -171,10 +220,10 @@ class UserDataStore:
         }
         await self.async_load()
         async with self._lock:
-            history = self._user(user_id).setdefault("history", [])
-            history.insert(0, entry)
-            del history[max(1, int(history_limit)) :]
-            await self._store.async_save(self._data)
+            history = self._data["users"].get(user_id, [])
+            await self._async_save_history(
+                user_id, [entry, *history[: MAX_HISTORY_LIMIT - 1]]
+            )
             return deepcopy(entry)
 
     async def async_update_history_status(
@@ -183,23 +232,19 @@ class UserDataStore:
         """Update the result of one of the user's own print submissions."""
         await self.async_load()
         async with self._lock:
-            for item in self._user(user_id).setdefault("history", []):
+            history = self._data["users"].get(user_id, []).copy()
+            for index, item in enumerate(history):
                 if item.get("id") == history_id:
-                    item["status"] = status
-                    item["error"] = str(error)[:500]
-                    await self._store.async_save(self._data)
+                    history[index] = {**item, "status": status, "error": str(error)[:500]}
+                    await self._async_save_history(user_id, history)
                     return
 
-    async def async_list_history(
-        self, user_id: str, history_limit: int = DEFAULT_HISTORY_LIMIT
-    ) -> list[dict[str, Any]]:
+    async def async_list_history(self, user_id: str) -> list[dict[str, Any]]:
         """List summaries for the authenticated user only."""
         await self.async_load()
         async with self._lock:
             result: list[dict[str, Any]] = []
-            for item in self._user(user_id).get("history", [])[
-                : max(1, int(history_limit))
-            ]:
+            for item in self._data["users"].get(user_id, []):
                 markdown = str(item.get("markdown", ""))
                 result.append(
                     {
@@ -222,7 +267,7 @@ class UserDataStore:
         """Return one full history entry belonging to the user."""
         await self.async_load()
         async with self._lock:
-            for item in self._user(user_id).get("history", []):
+            for item in self._data["users"].get(user_id, []):
                 if item.get("id") == history_id:
                     return deepcopy(item)
             return None
@@ -231,11 +276,11 @@ class UserDataStore:
         """Delete one history entry belonging to the user."""
         await self.async_load()
         async with self._lock:
-            history = self._user(user_id).setdefault("history", [])
+            history = self._data["users"].get(user_id, []).copy()
             for index, item in enumerate(history):
                 if item.get("id") == history_id:
                     del history[index]
-                    await self._store.async_save(self._data)
+                    await self._async_save_history(user_id, history)
                     return True
             return False
 
@@ -243,19 +288,4 @@ class UserDataStore:
         """Clear only the authenticated user's history."""
         await self.async_load()
         async with self._lock:
-            self._user(user_id)["history"] = []
-            await self._store.async_save(self._data)
-
-    async def async_prune_all(self, history_limit: int) -> None:
-        """Apply a changed central history limit to all opaque user buckets."""
-        await self.async_load()
-        async with self._lock:
-            changed = False
-            limit = max(1, int(history_limit))
-            for user_data in self._data.get("users", {}).values():
-                history = user_data.get("history", [])
-                if len(history) > limit:
-                    del history[limit:]
-                    changed = True
-            if changed:
-                await self._store.async_save(self._data)
+            await self._async_save_history(user_id, [])

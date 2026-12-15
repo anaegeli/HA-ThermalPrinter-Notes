@@ -7,12 +7,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
-    CONF_HISTORY_LIMIT,
     CONF_PRINT_ACTION,
     CONF_SOURCE_DEVICE_ID,
     DOMAIN,
     STORAGE_KEY,
-    entry_settings,
 )
 from .devices import (
     discover_printer_entities,
@@ -21,7 +19,7 @@ from .devices import (
     source_device_name,
 )
 from .frontend import async_register_frontend
-from .storage import UserDataStore, UserPreferencesStore
+from .storage import UserDraftStore, UserHistoryStore, UserPreferencesStore
 from .websocket import async_register_websocket_commands
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -35,6 +33,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     preferences = UserPreferencesStore(hass)
     await preferences.async_load()
     runtime_root["preferences"] = preferences
+    history = UserHistoryStore(hass)
+    await history.async_import_legacy(
+        hass, [entry.entry_id for entry in hass.config_entries.async_entries(DOMAIN)]
+    )
+    runtime_root["history"] = history
     async_register_websocket_commands(hass)
     await async_register_frontend(hass)
     return True
@@ -73,14 +76,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if entry.data.get("legacy_storage")
         else f"{STORAGE_KEY}.{entry.entry_id}"
     )
-    store = UserDataStore(hass, storage_key)
-    await store.async_load()
-    settings = entry_settings(entry)
-    await store.async_prune_all(int(settings[CONF_HISTORY_LIMIT]))
+    drafts = UserDraftStore(hass, storage_key)
+    await drafts.async_load()
     device = register_printer_device(hass, entry)
     runtime_root["entries"][entry.entry_id] = {
         "entry": entry,
-        "store": store,
+        "drafts": drafts,
         "device_id": device.id,
         "entities": discover_printer_entities(
             hass,

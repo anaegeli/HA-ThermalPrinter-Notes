@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "thermal_printer_notes"
 NAME: Final = "Thermal Printer Notes"
-VERSION: Final = "0.10.0"
+VERSION: Final = "0.11.0"
 
 CONF_SOURCE_DEVICE_ID: Final = "source_device_id"
 CONF_PRINTER_MODEL: Final = "printer_model"
@@ -22,14 +22,12 @@ CONF_CUT: Final = "cut"
 CONF_CUT_MODE: Final = "cut_mode"
 
 DEFAULT_PRINT_ACTION: Final = "esphome.thermal_printer_print_markdown"
-DEFAULT_HISTORY_LIMIT: Final = 20
 DEFAULT_COPIES: Final = 1
 DEFAULT_FEED_LINES: Final = 4
 DEFAULT_REVERSE_PRINT: Final = False
 DEFAULT_CUT: Final = True
 DEFAULT_CUT_MODE: Final = "full"
 
-MIN_HISTORY_LIMIT: Final = 1
 MAX_HISTORY_LIMIT: Final = 200
 MAX_MARKDOWN_LENGTH: Final = 16384
 MAX_TITLE_LENGTH: Final = 80
@@ -39,6 +37,7 @@ SIZES: Final = ("small", "normal", "double_width", "double_size")
 CUT_MODES: Final = ("full", "partial", "off")
 
 STORAGE_KEY: Final = DOMAIN
+HISTORY_STORAGE_KEY: Final = f"{DOMAIN}.history"
 PREFERENCES_STORAGE_KEY: Final = f"{DOMAIN}.preferences"
 STORAGE_VERSION: Final = 1
 
@@ -94,9 +93,6 @@ def entry_settings(entry) -> dict[str, object]:
         CONF_PRINT_ACTION: entry.options.get(
             CONF_PRINT_ACTION,
             entry.data.get(CONF_PRINT_ACTION, DEFAULT_PRINT_ACTION),
-        ),
-        CONF_HISTORY_LIMIT: int(
-            entry.options.get(CONF_HISTORY_LIMIT, DEFAULT_HISTORY_LIMIT)
         ),
         CONF_COPIES: int(entry.options.get(CONF_COPIES, DEFAULT_COPIES)),
         CONF_FEED_LINES: int(

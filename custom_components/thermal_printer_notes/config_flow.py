@@ -26,7 +26,6 @@ from .const import (
     CONF_COPIES,
     CONF_CUT_MODE,
     CONF_FEED_LINES,
-    CONF_HISTORY_LIMIT,
     CONF_PRINT_ACTION,
     CONF_PRINTER_MODEL,
     CONF_REVERSE_PRINT,
@@ -35,13 +34,10 @@ from .const import (
     CUT_MODES,
     DEFAULT_CUT_MODE,
     DEFAULT_FEED_LINES,
-    DEFAULT_HISTORY_LIMIT,
     DEFAULT_PRINT_ACTION,
     DEFAULT_PRINTER_MODEL,
     DEFAULT_REVERSE_PRINT,
     DOMAIN,
-    MAX_HISTORY_LIMIT,
-    MIN_HISTORY_LIMIT,
     PRINTER_MODELS,
     entry_settings,
     source_device_id,
@@ -74,17 +70,6 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
                 CONF_PRINT_ACTION,
                 default=defaults.get(CONF_PRINT_ACTION, DEFAULT_PRINT_ACTION),
             ): TextSelector(TextSelectorConfig(type="text")),
-            vol.Required(
-                CONF_HISTORY_LIMIT,
-                default=defaults.get(CONF_HISTORY_LIMIT, DEFAULT_HISTORY_LIMIT),
-            ): NumberSelector(
-                NumberSelectorConfig(
-                    min=MIN_HISTORY_LIMIT,
-                    max=MAX_HISTORY_LIMIT,
-                    step=1,
-                    mode=NumberSelectorMode.BOX,
-                )
-            ),
             vol.Required(
                 CONF_COPIES,
                 default=defaults.get(CONF_COPIES, DEFAULT_COPIES),
@@ -125,7 +110,6 @@ def _normalize(user_input: dict[str, Any]) -> dict[str, Any]:
             user_input.get(CONF_PRINTER_MODEL, DEFAULT_PRINTER_MODEL)
         ),
         CONF_PRINT_ACTION: str(user_input[CONF_PRINT_ACTION]).strip(),
-        CONF_HISTORY_LIMIT: int(user_input[CONF_HISTORY_LIMIT]),
         CONF_COPIES: int(user_input[CONF_COPIES]),
         CONF_FEED_LINES: int(user_input[CONF_FEED_LINES]),
         CONF_REVERSE_PRINT: bool(user_input[CONF_REVERSE_PRINT]),
@@ -206,7 +190,7 @@ class ThermalPrinterNotesConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class ThermalPrinterNotesOptionsFlow(config_entries.OptionsFlowWithReload):
-    """Edit central printer and history settings."""
+    """Edit central printer settings."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

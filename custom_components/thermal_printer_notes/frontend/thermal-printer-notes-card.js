@@ -792,7 +792,7 @@ class ThermalPrinterNotesCard extends LitElement {
   _renderHistory() {
     if (!this._historyOpen) return "";
     return html`<div class="history-list">
-      <div class="history-tools"><span class="history-date">${this._t("history.maximum", { count: this._settings.history_limit ?? 20 })}</span><button class="danger" @click=${this._clearHistory} ?disabled=${!this._history.length}><ha-icon icon="mdi:delete-sweep-outline"></ha-icon> ${this._t("history.delete_all")}</button></div>
+      <div class="history-tools"><span class="history-date">${this._settings.history_limit ? this._t("history.maximum", { count: this._settings.history_limit }) : ""}</span><button class="danger" @click=${this._clearHistory} ?disabled=${!this._history.length}><ha-icon icon="mdi:delete-sweep-outline"></ha-icon> ${this._t("history.delete_all")}</button></div>
       ${this._history.length ? this._history.map((item) => html`
         <div class="history-item">
           <div class="history-meta"><div><div class="history-title">${item.title || this._t("history.untitled")}</div><div class="history-date">${this._formatDate(item.created_at)}</div></div><span class="badge ${item.status}" title=${item.status === "failed" ? this._t("error.print_failed") : ""}>${this._statusLabel(item.status)}</span></div>

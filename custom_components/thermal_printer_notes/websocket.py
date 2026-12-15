@@ -12,7 +12,9 @@ from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .const import (
+    CONF_HISTORY_LIMIT,
     DOMAIN,
+    MAX_HISTORY_LIMIT,
     MAX_MARKDOWN_LENGTH,
     entry_settings,
     preview_profile,
@@ -21,7 +23,8 @@ from .const import (
 )
 from .devices import suggested_print_action
 from .storage import (
-    UserDataStore,
+    UserDraftStore,
+    UserHistoryStore,
     UserPreferencesStore,
     ValidationError,
     validate_document,
@@ -177,16 +180,14 @@ def _print_markdown(document: dict[str, Any]) -> str:
 async def _submit_print(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    store: UserDataStore,
+    store: UserHistoryStore,
     user_id: str,
     user_name: str,
     document: dict[str, Any],
 ) -> dict[str, Any]:
     """Save history first, then submit one print to the configured action."""
     settings = entry_settings(entry)
-    history = await store.async_add_history(
-        user_id, document, int(settings["history_limit"])
-    )
+    history = await store.async_add_history(user_id, document)
     domain, service = _action_parts(_resolved_print_action(hass, entry))
     service_data = {
         "markdown_content": _print_markdown(document),
@@ -313,26 +314,24 @@ async def websocket_get_state(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Return only the current user's data for one printer."""
+    """Return the user's draft for the selected printer and shared history."""
     try:
         runtime = _runtime(hass, msg)
         entry: ConfigEntry = runtime["entry"]
-        store: UserDataStore = runtime["store"]
+        drafts: UserDraftStore = runtime["drafts"]
         user_id, user_name = _user(connection)
     except ApiError as err:
         _send_api_error(connection, msg["id"], err)
         return
-    settings = entry_settings(entry)
+    history: UserHistoryStore = hass.data[DOMAIN]["history"]
     connection.send_result(
         msg["id"],
         {
             "user_name": user_name,
             "printer": _printer_payload(runtime),
-            "draft": await store.async_get_draft(user_id),
-            "history": await store.async_list_history(
-                user_id, int(settings["history_limit"])
-            ),
-            "settings": settings,
+            "draft": await drafts.async_get_draft(user_id),
+            "history": await history.async_list_history(user_id),
+            "settings": {**entry_settings(entry), CONF_HISTORY_LIMIT: MAX_HISTORY_LIMIT},
             "max_markdown_bytes": MAX_MARKDOWN_LENGTH,
             "preview_profile": preview_profile(entry),
         },
@@ -350,7 +349,7 @@ async def websocket_save_draft(
 ) -> None:
     """Save a private per-printer draft."""
     try:
-        store: UserDataStore = _runtime(hass, msg)["store"]
+        store: UserDraftStore = _runtime(hass, msg)["drafts"]
         user_id, _ = _user(connection)
         saved = await store.async_save_draft(user_id, _document_from_message(msg))
     except ValidationError as err:
@@ -373,17 +372,12 @@ async def websocket_save_history(
 ) -> None:
     """Save a private history snapshot without printing."""
     try:
-        runtime = _runtime(hass, msg)
-        entry, store = runtime["entry"], runtime["store"]
+        drafts: UserDraftStore = _runtime(hass, msg)["drafts"]
+        store: UserHistoryStore = hass.data[DOMAIN]["history"]
         user_id, _ = _user(connection)
         document = _document_from_message(msg)
-        saved = await store.async_save_draft(user_id, document)
-        history = await store.async_add_history(
-            user_id,
-            document,
-            int(entry_settings(entry)["history_limit"]),
-            status="saved",
-        )
+        saved = await drafts.async_save_draft(user_id, document)
+        history = await store.async_add_history(user_id, document, status="saved")
     except ValidationError as err:
         _send_validation_error(connection, msg["id"], err)
         return
@@ -403,10 +397,12 @@ async def websocket_print(
     """Save draft/history before submitting the print action."""
     try:
         runtime = _runtime(hass, msg)
-        entry, store = runtime["entry"], runtime["store"]
+        entry: ConfigEntry = runtime["entry"]
+        drafts: UserDraftStore = runtime["drafts"]
+        store: UserHistoryStore = hass.data[DOMAIN]["history"]
         user_id, user_name = _user(connection)
         document = _document_from_message(msg)
-        await store.async_save_draft(user_id, document)
+        await drafts.async_save_draft(user_id, document)
         history = await _submit_print(
             hass, entry, store, user_id, user_name, document
         )
@@ -442,11 +438,11 @@ async def websocket_history_get(
 ) -> None:
     """Return one own history item."""
     try:
-        store: UserDataStore = _runtime(hass, msg)["store"]
         user_id, _ = _user(connection)
     except ApiError as err:
         _send_api_error(connection, msg["id"], err)
         return
+    store: UserHistoryStore = hass.data[DOMAIN]["history"]
     item = await store.async_get_history(user_id, msg["history_id"])
     if item is None:
         connection.send_error(msg["id"], "not_found", "not_found")
@@ -469,11 +465,11 @@ async def websocket_history_delete(
 ) -> None:
     """Delete one own history item."""
     try:
-        store: UserDataStore = _runtime(hass, msg)["store"]
         user_id, _ = _user(connection)
     except ApiError as err:
         _send_api_error(connection, msg["id"], err)
         return
+    store: UserHistoryStore = hass.data[DOMAIN]["history"]
     if not await store.async_delete_history(user_id, msg["history_id"]):
         connection.send_error(msg["id"], "not_found", "not_found")
         return
@@ -489,13 +485,13 @@ async def websocket_history_clear(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Clear only the current user's history for one printer."""
+    """Clear the current user's history across all printers."""
     try:
-        store: UserDataStore = _runtime(hass, msg)["store"]
         user_id, _ = _user(connection)
     except ApiError as err:
         _send_api_error(connection, msg["id"], err)
         return
+    store: UserHistoryStore = hass.data[DOMAIN]["history"]
     await store.async_clear_history(user_id)
     connection.send_result(msg["id"], {"cleared": True})
 
@@ -515,8 +511,8 @@ async def websocket_history_print(
 ) -> None:
     """Reprint one own item and create a fresh history snapshot first."""
     try:
-        runtime = _runtime(hass, msg)
-        entry, store = runtime["entry"], runtime["store"]
+        entry: ConfigEntry = _runtime(hass, msg)["entry"]
+        store: UserHistoryStore = hass.data[DOMAIN]["history"]
         user_id, user_name = _user(connection)
         previous = await store.async_get_history(user_id, msg["history_id"])
         if previous is None:

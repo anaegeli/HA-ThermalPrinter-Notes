@@ -8,7 +8,7 @@ Eine HACS-Custom-Integration mit einer eigenen Lovelace-Karte für private Markd
 - Ethernet oder WLAN über `network_type` oben in der Gerätekonfiguration
 - Frei wählbare WLAN-Secret-Namen, ESP32-Neustart-Knopf und Diagnose für ESPHome-Version und WLAN-Signal
 - Persönlicher Entwurf mit automatischem Speichern 500 ms nach der letzten Änderung
-- Persönlicher Verlauf pro Benutzer **und pro Drucker**; Standardlimit 20, zentral einstellbar von 1 bis 200
+- Persönlicher Verlauf pro Benutzer über alle Drucker hinweg mit den letzten 200 Einträgen
 - **Speichern** legt eine Notiz ohne Druck im Verlauf ab; beim Drucken wird der Verlaufseintrag zuerst angelegt
 - Markdown-Werkzeugleiste für Überschriften, Fett, Unterstreichen, Inline-Breite, Listen, Checklisten, Links, Trennlinien und QR-Codes
 - Modellabhängige Vorschau: EP-261C mit 384 Punkten und 32/42 Zeichen; EP-382C mit 576 Punkten und 48/64 Zeichen
@@ -60,7 +60,7 @@ columns: 2
 
 Über **Drucker** oben in der Karte lässt sich jederzeit ein anderes eingerichtetes Druckerprofil auswählen. Ein ESP mit einem Drucker entspricht einem Profil. Jeder ESP benötigt einen eigenen `device_name` und einen eigenen Thermal-Printer-Notes-Integrationseintrag in Home Assistant. Beide erscheinen dann im Dropdown.
 
-Beim Wechsel speichert die Karte zuerst den aktuellen Entwurf am bisherigen Drucker und lädt danach Entwurf, Verlauf, Status und Vorgaben des gewählten Druckers. Schlägt das Speichern fehl, bleibt die Auswahl beim bisherigen Drucker. Während laufender Aktionen ist die Auswahl gesperrt. Verspätete Antworten aus dem vorherigen Drucker- oder Benutzerkontext werden verworfen.
+Beim Wechsel speichert die Karte zuerst den aktuellen Entwurf am bisherigen Drucker und lädt danach Entwurf, Status und Vorgaben des gewählten Druckers. Der persönliche Verlauf ist auf allen Druckern verfügbar. **Erneut drucken** sendet den Eintrag an den aktuell gewählten Drucker. Schlägt das Speichern des Entwurfs fehl, bleibt die Auswahl beim bisherigen Drucker. Während laufender Aktionen ist die Auswahl gesperrt. Verspätete Antworten aus dem vorherigen Drucker- oder Benutzerkontext werden verworfen.
 
 `device_id` bleibt der Rückfallwert für Benutzer ohne persönliche Auswahl. Sobald ein Benutzer im Dropdown einen anderen Drucker wählt, wird diese Auswahl serverseitig unter seiner Home-Assistant-Benutzer-ID gespeichert und beim nächsten Öffnen auf jedem Browser wiederhergestellt. Andere Benutzer derselben Karte behalten ihre eigene Auswahl. Ist der persönlich gespeicherte Drucker nicht mehr vorhanden, verwendet die Karte wieder den konfigurierten Startdrucker beziehungsweise den ersten verfügbaren Drucker. Ein ausdrücklich konfigurierter, aber nicht verfügbarer Startdrucker wird weiterhin nicht stillschweigend durch ein anderes Druckziel ersetzt.
 
@@ -144,7 +144,7 @@ Es gibt nur eine Gerätevorlage: `thermal-printer.yaml`. Für den EP-382C darin 
 
 ### Update und Prüfung
 
-Integrationseinträge nicht löschen: Sie verknüpfen die privaten Entwürfe und Verläufe. Das HACS-Update ändert keine laufende ESP-Firmware. Die bestehende Druckaktion und ihre Parameter bleiben gleich. Firmware wird separat kompiliert und bei vorhandenem Gerät übertragen.
+Beim ersten Start ab Version 0.11.0 führt Home Assistant die bisherigen Verläufe der eingerichteten Drucker pro Benutzer zusammen und übernimmt die 200 neuesten Einträge. Für diese Änderung genügt das HACS-Update mit anschliessendem Neustart von Home Assistant.
 
 `node tests/test_printers.js`, `node tests/test_models.js` und `python tests/test_upgrade.py` prüfen Vorschau, Druckerauswahl und Datenkompatibilität. `python tests/test_driver.py` testet den echten Treiber mit einer simulierten UART-Schnittstelle (g++ erforderlich). `python tests/test_esphome.py` validiert alle acht Modell-/Netzwerk-/Adresskombinationen, Hotspot/Webserver, ältere Konfigurationen und ungültige Einstellungen. Die CI prüft ESPHome 2026.7.3 und 2026.8.2 und kompiliert alle acht Varianten mit 2026.8.2. Dies ersetzt keinen Test an realer Hardware.
 
@@ -158,7 +158,7 @@ Die HACS-Installation und das ESPHome-Package sind getrennte Aktualisierungswege
 
 Entwürfe und Verläufe werden in Home Assistants internem `.storage`-Bereich gespeichert und nicht als Entitäten veröffentlicht. Alle Kartenaufrufe laufen über die authentifizierte WebSocket-Verbindung. Das Backend verwendet ausschliesslich die Benutzer-ID der Sitzung; die Karte kann keine fremde Benutzer-ID übermitteln.
 
-Bei mehreren Druckern erhält jeder Integrationseintrag einen eigenen privaten Speicher. Auch ein Benutzer sieht deshalb an Drucker B nicht den eigenen Entwurf oder Verlauf von Drucker A. Personen mit direktem Zugriff auf das Dateisystem des Home-Assistant-Hosts oder auf vollständige Backups können die Rohdaten administrativ einsehen.
+Entwürfe werden pro Benutzer und Drucker gespeichert. Für den persönlichen Verlauf gilt die Benutzer-ID über alle Drucker hinweg. Löschaktionen in der Karte gelten für diesen gemeinsamen Verlauf. Personen mit direktem Zugriff auf das Dateisystem des Home-Assistant-Hosts oder auf vollständige Backups können auch die Rohdaten vor der Migration administrativ einsehen.
 
 ## Druckparameter
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- Share one private history across all printers for each authenticated Home Assistant user.
+- Import existing printer histories on first startup and retain the newest 200 entries per user. This replaces the individual printer history limits.
+- Reprint from the shared history on the currently selected printer. Drafts are still saved per printer and user.
+
+Update through HACS, restart Home Assistant and reload the dashboard.
+
 ## 0.10.0
 
 - Add a three-way cutter setting in Home Assistant: Full Cut, Partial Cut or Off. Existing Boolean cutter settings migrate to Full Cut or Off without rewriting stored entries.
