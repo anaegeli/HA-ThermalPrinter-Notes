@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.02
+
+- Refresh the printer list after a draft save reports an unavailable printer and retry when the same printer has returned.
+- Allow switching away from an unavailable printer. Offer to carry unsaved text into the selected printer's editor. Keep the current editor open if the new printer cannot be loaded.
+
+Update the integration through the Marketplace or HACS, restart Home Assistant and reload the dashboard.
+
 ## 2026.12.01
 
 - Mark history entries as failed when the configured print action is unavailable. Keep the printer's error message when an action rejects a print job.

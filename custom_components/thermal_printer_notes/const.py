@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "thermal_printer_notes"
 NAME: Final = "Thermal Printer Notes"
-VERSION: Final = "2026.12.01"
+VERSION: Final = "2026.12.02"
 
 CONF_SOURCE_DEVICE_ID: Final = "source_device_id"
 CONF_PRINTER_MODEL: Final = "printer_model"

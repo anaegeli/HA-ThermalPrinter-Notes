@@ -185,3 +185,4 @@ assert.doesNotMatch(cardSource, /<option value="double_width">\$\{this\._t\("siz
 
 console.log("EP-261C preview model checks passed");
 module.exports = sandbox.Card;
+module.exports.setConfirmation = (confirm) => { sandbox.confirm = confirm; };

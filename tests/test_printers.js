@@ -104,6 +104,63 @@ async function run() {
   await removed._loadState();
   assert.equal(removed._selectedDeviceId, "A",
     "an unavailable remembered printer falls back safely to the configured default");
+
+  const reloading = [];
+  const retry = cardWith(async (msg) => {
+    if (msg.type.endsWith("list_printers")) return { printers };
+    if (msg.type.endsWith("save_draft")) {
+      reloading.push(msg);
+      if (reloading.length === 1) throw { code: "printer_unavailable" };
+      return { draft: { updated_at: "after reload" } };
+    }
+    return state(msg.device_id);
+  });
+  await retry._loadState();
+  retry._draft.markdown = "Save through a reload";
+  assert.equal(await retry._saveDraft(false), true);
+  assert.deepEqual(reloading.map((msg) => [msg.device_id, msg.markdown]),
+    [["A", "Save through a reload"], ["A", "Save through a reload"]]);
+
+  const recoveryCalls = [];
+  let available = printers;
+  const recovery = cardWith(async (msg) => {
+    recoveryCalls.push(msg);
+    if (msg.type.endsWith("list_printers")) return { printers: available };
+    if (!available.some((printer) => printer.device_id === msg.device_id)) {
+      throw { code: "printer_unavailable" };
+    }
+    if (msg.type.endsWith("save_draft")) return { draft: {} };
+    return state(msg.device_id);
+  });
+  await recovery._loadState();
+  available = [printers[1]];
+  await recovery._selectPrinter({ target: { value: "B" } });
+  assert.equal(recovery._selectedDeviceId, "B", "an unchanged draft cannot block switching away");
+  assert.ok(!recoveryCalls.some((msg) => msg.type.endsWith("save_draft")));
+
+  available = printers;
+  await recovery._selectPrinter({ target: { value: "A" } });
+  recovery._draft.markdown = "Unsaved note";
+  available = [printers[1]];
+  Card.setConfirmation(() => false);
+  await recovery._selectPrinter({ target: { value: "B" } });
+  assert.equal(recovery._selectedDeviceId, "A");
+  assert.equal(recovery._draft.markdown, "Unsaved note");
+  assert.deepEqual(recovery._printers, available);
+
+  Card.setConfirmation(() => true);
+  available = [];
+  await recovery._selectPrinter({ target: { value: "B" } });
+  assert.equal(recovery._selectedDeviceId, "A", "a failed destination load retains the original draft");
+  assert.equal(recovery._draft.markdown, "Unsaved note");
+
+  available = [printers[1]];
+  await recovery._selectPrinter({ target: { value: "B" } });
+  assert.equal(recovery._selectedDeviceId, "B");
+  assert.equal(recovery._draft.markdown, "Unsaved note");
+  assert.ok(!recoveryCalls.some((msg) => msg.device_id === "B" && msg.type.endsWith("save_draft")),
+    "the destination draft is only replaced by an explicit save or subsequent editing");
+  Card.setConfirmation(() => false);
   console.log("Printer selection and asynchronous isolation checks passed");
 }
 run().catch((err) => { console.error(err); process.exitCode = 1; });

@@ -165,6 +165,8 @@ class ThermalPrinterNotesCard extends LitElement {
     this._maxBytes = 16384;
     this._selection = { start: 0, end: 0 };
     this._savePromise = Promise.resolve();
+    this._savedDraft = "";
+    this._draftSaveError = "";
     this._printers = [];
     this._selectedDeviceId = "";
     this._generation = 0;
@@ -242,6 +244,8 @@ class ThermalPrinterNotesCard extends LitElement {
     this._generation++;
     clearTimeout(this._saveTimer);
     this._savePromise = Promise.resolve();
+    this._savedDraft = "";
+    this._draftSaveError = "";
     this._saving = false;
     this._busy = false;
     this._message = "";
@@ -287,14 +291,36 @@ class ThermalPrinterNotesCard extends LitElement {
     event.target.value = this._selectedDeviceId;
     if (!deviceId || deviceId === this._selectedDeviceId || this._switching ||
         this._busy || this._saving || this._pendingRequests) return;
+    const context = this._requestContext();
+    let recoveredDraft;
+    clearTimeout(this._saveTimer);
     this._switching = true;
     this.requestUpdate();
     try {
-      // Keep the old printer selected if its draft cannot be saved.
-      if (this._loaded && (!this._checkLength() || !await this._saveDraft(false))) return;
+      if (this._loaded && JSON.stringify(this._documentPayload()) !== this._savedDraft) {
+        if (!this._checkLength()) return;
+        if (!await this._saveDraft(false)) {
+          if (context.generation !== this._generation || this._draftSaveError !== "printer_unavailable" ||
+              !confirm(this._t("confirm.recover_draft"))) return;
+          recoveredDraft = this._documentPayload();
+        }
+      }
+      await this._listPrinters(context);
+      const state = await this._request("thermal_printer_notes/get_state", {}, { ...context, deviceId });
+      if (context.generation !== this._generation) return;
       this._selectedDeviceId = deviceId;
+      this._selectionResolved = true;
       this._resetForPrinter();
-      await this._loadState();
+      this._applyState(state);
+      this._loaded = true;
+      if (recoveredDraft) {
+        this._draft = recoveredDraft;
+        this._showMessage(this._t("success.draft_recovered"));
+      }
+      await this._rememberPrinter();
+    } catch (err) {
+      if (err?.code === "printer_unavailable") await this._listPrinters(context).catch(() => {});
+      if (context.generation === this._generation) this._showError(err, "error.load_state");
     } finally {
       this._switching = false;
       this.requestUpdate();
@@ -306,9 +332,8 @@ class ThermalPrinterNotesCard extends LitElement {
     this._loading = true;
     const generation = this._generation;
     try {
-      const { printers, last_used_device_id: lastUsed } =
-        await this._request("thermal_printer_notes/list_printers");
-      this._printers = printers || [];
+      const lastUsed = await this._listPrinters();
+      if (generation !== this._generation) return;
       if (!this._selectionResolved) {
         if (lastUsed && this._printers.some((printer) => printer.device_id === lastUsed)) {
           this._selectedDeviceId = lastUsed;
@@ -321,11 +346,7 @@ class ThermalPrinterNotesCard extends LitElement {
       const state = await this._request("thermal_printer_notes/get_state");
       this._applyState(state);
       this._loaded = true;
-      try {
-        await this._request("thermal_printer_notes/select_printer");
-      } catch (err) {
-        this._showError(err, "error.remember_printer");
-      }
+      await this._rememberPrinter();
     } catch (err) {
       this._showError(err, "error.load_state");
     } finally {
@@ -334,10 +355,27 @@ class ThermalPrinterNotesCard extends LitElement {
     }
   }
 
+  async _listPrinters(context = this._requestContext()) {
+    const { printers, last_used_device_id: lastUsed } =
+      await this._request("thermal_printer_notes/list_printers", {}, context);
+    if (context.generation !== this._generation) throw { stale: true };
+    this._printers = printers || [];
+    return lastUsed;
+  }
+
+  async _rememberPrinter() {
+    try {
+      await this._request("thermal_printer_notes/select_printer");
+    } catch (err) {
+      this._showError(err, "error.remember_printer");
+    }
+  }
+
   _applyState(state) {
     this._userName = state.user_name || "";
     this._printer = state.printer || {};
     this._draft = { ...this._emptyDraft(), ...(state.draft || {}) };
+    this._savedDraft = JSON.stringify(this._documentPayload());
     this._history = state.history || [];
     this._settings = state.settings || {};
     this._maxBytes = Number(state.max_markdown_bytes || 16384);
@@ -364,6 +402,18 @@ class ThermalPrinterNotesCard extends LitElement {
     };
   }
 
+  async _persistDraft(document, context) {
+    const command = "thermal_printer_notes/save_draft";
+    try {
+      return await this._request(command, document, context);
+    } catch (err) {
+      if (err?.code !== "printer_unavailable") throw err;
+      await this._listPrinters(context);
+      if (!this._printers.some((printer) => printer.device_id === context.deviceId)) throw err;
+      return this._request(command, document, context);
+    }
+  }
+
   async _saveDraft(notify = true) {
     clearTimeout(this._saveTimer);
     if (this._printableBytes() > this._maxBytes) return false;
@@ -372,14 +422,19 @@ class ThermalPrinterNotesCard extends LitElement {
     const context = this._requestContext();
     const document = this._documentPayload();
     this._savePromise = this._savePromise.catch(() => {}).then(async () => {
-      const result = await this._request("thermal_printer_notes/save_draft", document, context);
+      const result = await this._persistDraft(document, context);
+      if (context.generation !== this._generation) throw { stale: true };
+      this._savedDraft = JSON.stringify(document);
       if (result?.draft?.updated_at) this._draft = { ...this._draft, updated_at: result.draft.updated_at };
     });
     try {
       await this._savePromise;
+      if (context.generation !== this._generation) return false;
+      this._draftSaveError = "";
       if (notify) this._showMessage(this._t("success.draft_saved"));
       return true;
     } catch (err) {
+      if (context.generation === this._generation) this._draftSaveError = err?.code || "";
       this._showError(err, "error.save_draft");
       return false;
     } finally {
@@ -398,6 +453,7 @@ class ThermalPrinterNotesCard extends LitElement {
     try {
       await this._savePromise.catch(() => { this._savePromise = Promise.resolve(); });
       const result = await this._request("thermal_printer_notes/save_history", document, context);
+      this._savedDraft = JSON.stringify(document);
       if (result?.draft?.updated_at) this._draft = { ...this._draft, updated_at: result.draft.updated_at };
       await this._refreshHistory();
       this._showMessage(this._t("success.history_saved"));
@@ -420,6 +476,7 @@ class ThermalPrinterNotesCard extends LitElement {
     try {
       await this._savePromise.catch(() => {});
       await this._request("thermal_printer_notes/print", document, context);
+      this._savedDraft = JSON.stringify(document);
       this._showMessage(this._t("success.print_submitted"));
     } catch (err) {
       if (err?.stale) return;
